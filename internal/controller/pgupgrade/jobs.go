@@ -17,6 +17,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/crunchydata/postgres-operator/internal/feature"
 	"github.com/crunchydata/postgres-operator/internal/initialize"
@@ -32,6 +33,41 @@ func pgUpgradeJob(upgrade *v1beta1.PGUpgrade) metav1.ObjectMeta {
 		Namespace: upgrade.Namespace,
 		Name:      upgrade.Name + "-pgdata",
 	}
+}
+
+// removeDataJob returns the ObjectMeta for the Job utilized to remove the
+// data directory of the given replica StatefulSet
+func removeDataJob(upgrade *v1beta1.PGUpgrade, sts *appsv1.StatefulSet) metav1.ObjectMeta {
+	return metav1.ObjectMeta{
+		Namespace: upgrade.Namespace,
+		Name:      upgrade.Name + "-" + sts.Name,
+	}
+}
+
+// verifyJobNames returns an error when the name of any Job this upgrade would
+// create cannot be used. Kubernetes copies the name of a Job into labels on its
+// Pod template, so a name longer than 63 characters is rejected by the API.
+// Checking every name before the upgrade starts avoids a failure after the
+// primary has already been upgraded but before replica data is removed.
+func verifyJobNames(
+	upgrade *v1beta1.PGUpgrade, replicas []*appsv1.StatefulSet,
+) error {
+	verify := func(name string) error {
+		if problems := validation.IsValidLabelValue(name); len(problems) > 0 {
+			return fmt.Errorf("job name %q is invalid: %s",
+				name, strings.Join(problems, "; "))
+		}
+		return nil
+	}
+
+	err := verify(pgUpgradeJob(upgrade).Name)
+	for _, sts := range replicas {
+		if err == nil {
+			err = verify(removeDataJob(upgrade, sts).Name)
+		}
+	}
+
+	return err
 }
 
 // upgradeCommand returns an entrypoint that prepares the filesystem for
@@ -309,7 +345,7 @@ func (r *PGUpgradeReconciler) generateRemoveDataJob(
 	job.SetGroupVersionKind(batchv1.SchemeGroupVersion.WithKind("Job"))
 
 	job.Namespace = upgrade.Namespace
-	job.Name = upgrade.Name + "-" + sts.Name
+	job.Name = removeDataJob(upgrade, sts).Name
 
 	job.Labels = labels.Merge(upgrade.Spec.Metadata.GetLabelsOrNil(),
 		commonLabels(removeData, upgrade)) //FIXME role removedata
