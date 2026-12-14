@@ -405,3 +405,41 @@ func TestVerifyUpgradeImageValue(t *testing.T) {
 	})
 
 }
+
+func TestVerifyJobNames(t *testing.T) {
+	upgrade := &v1beta1.PGUpgrade{}
+	upgrade.Name = "pgu"
+
+	replica := &appsv1.StatefulSet{}
+	replica.Name = "hippo-instance1-abcd"
+
+	t.Run("Valid", func(t *testing.T) {
+		assert.NilError(t, verifyJobNames(upgrade, nil))
+		assert.NilError(t, verifyJobNames(upgrade, []*appsv1.StatefulSet{replica}))
+	})
+
+	t.Run("UpgradeJobTooLong", func(t *testing.T) {
+		long := upgrade.DeepCopy()
+		long.Name = strings.Repeat("u", 60)
+
+		err := verifyJobNames(long, nil)
+		assert.ErrorContains(t, err, long.Name+"-pgdata")
+		assert.ErrorContains(t, err, "63")
+	})
+
+	// https://github.com/CrunchyData/postgres-operator/issues/3576
+	t.Run("RemoveDataJobTooLong", func(t *testing.T) {
+		long := upgrade.DeepCopy()
+		long.Name = "db-1d8a9b06-696d-4e3f-8db5-1314upgrade"
+
+		sts := replica.DeepCopy()
+		sts.Name = "db-1d8a9b06-696d-4e3f-8db5-instance1-abcd"
+
+		// The pg_upgrade Job name fits, but the remove data Job does not.
+		assert.NilError(t, verifyJobNames(long, nil))
+
+		err := verifyJobNames(long, []*appsv1.StatefulSet{replica, sts})
+		assert.ErrorContains(t, err, long.Name+"-"+sts.Name)
+		assert.ErrorContains(t, err, "63")
+	})
+}

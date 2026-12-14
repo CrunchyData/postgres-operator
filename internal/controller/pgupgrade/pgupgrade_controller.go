@@ -371,6 +371,24 @@ func (r *PGUpgradeReconciler) Reconcile(ctx context.Context, upgrade *v1beta1.PG
 
 	setStatusToProgressingIfReasonWas("PGClusterMissingRequiredAnnotation", upgrade)
 
+	// Every Job this upgrade creates must have a valid name. Check them all
+	// before starting so the cluster is not left partially upgraded.
+	if invalid := verifyJobNames(upgrade, world.ClusterReplicas); invalid != nil {
+		meta.SetStatusCondition(&upgrade.Status.Conditions, metav1.Condition{
+			ObservedGeneration: upgrade.Generation,
+			Type:               ConditionPGUpgradeProgressing,
+			Status:             metav1.ConditionFalse,
+			Reason:             "PGUpgradeInvalidJobName",
+			Message: fmt.Sprintf(
+				"Cannot upgrade PostgresCluster %s: %s; use a shorter PGUpgrade name",
+				upgrade.Spec.PostgresClusterName, invalid.Error()),
+		})
+
+		return ctrl.Result{}, nil
+	}
+
+	setStatusToProgressingIfReasonWas("PGUpgradeInvalidJobName", upgrade)
+
 	// Currently our jobs are set to only run once, so if any job has failed, the
 	// upgrade has failed.
 	if upgradeJobFailed || removeDataJobsFailed {
