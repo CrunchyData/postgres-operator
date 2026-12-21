@@ -25,6 +25,12 @@ var RESERVED_SCHEMA_NAMES = map[string]bool{
 	"public":    true, // This is here for documentation; Postgres will reject a role named `public` as reserved
 	"pgbouncer": true,
 	"monitor":   true,
+
+	// The "postgres" superuser should not get a schema. Objects that would
+	// otherwise be created in "public" (e.g. by CREATE EXTENSION) end up in
+	// a "postgres" schema instead, breaking queries such as pgMonitor's.
+	// - https://github.com/CrunchyData/postgres-operator/issues/4151
+	"postgres": true,
 }
 
 func sanitizeAlterRoleOptions(options string) string {
