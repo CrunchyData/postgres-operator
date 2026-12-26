@@ -174,7 +174,6 @@ containers:
     APISERVER="https://kubernetes.default.svc"
     SERVICEACCOUNT="/var/run/secrets/kubernetes.io/serviceaccount"
     NAMESPACE=$(cat "${SERVICEACCOUNT}/namespace")
-    TOKEN=$(cat "${SERVICEACCOUNT}/token")
     CACERT="${SERVICEACCOUNT}/ca.crt"
 
     # Manage autogrow annotation.
@@ -205,8 +204,9 @@ containers:
             fi
         fi
         newSizeMi="${newSize}Mi"
+        token=$(cat "${SERVICEACCOUNT}/token")
         d='[{"op": "add", "path": "/metadata/annotations/suggested-'"${volume}"'-pvc-size", "value": "'"${newSizeMi}"'"}]'
-        curl --cacert "${CACERT}" --header "Authorization: Bearer ${TOKEN}" -XPATCH "${APISERVER}/api/v1/namespaces/${NAMESPACE}/pods/${HOSTNAME}?fieldManager=kubectl-annotate" -H "Content-Type: application/json-patch+json" --data "${d}"
+        curl --cacert "${CACERT}" --header "Authorization: Bearer ${token}" -XPATCH "${APISERVER}/api/v1/namespaces/${NAMESPACE}/pods/${HOSTNAME}?fieldManager=kubectl-annotate" -H "Content-Type: application/json-patch+json" --data "${d}"
       fi
     }
 
