@@ -71,6 +71,7 @@
           server: "localhost:5432"
       - metric_name: ccp_archive_command_status_seconds_since_last_fail 
         value_column: seconds_since_last_fail
+        value_type: double
         description: Seconds since the last recorded failure of the archive_command
         static_attributes:
           server: "localhost:5432"

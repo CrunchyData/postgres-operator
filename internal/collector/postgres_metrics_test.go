@@ -11,6 +11,28 @@ import (
 	"gotest.tools/v3/assert"
 )
 
+func TestArchiveCommandDurations(t *testing.T) {
+	var queries []queryMetrics
+	assert.NilError(t, json.Unmarshal(fiveSecondMetrics, &queries))
+
+	// EXTRACT(EPOCH FROM interval) can return fractional seconds. The
+	// sqlquery receiver defaults to integers when value_type is omitted.
+	durations := map[string]string{}
+	for _, query := range queries {
+		for _, m := range query.Metrics {
+			switch m.MetricName {
+			case "ccp_archive_command_status_seconds_since_last_archive",
+				"ccp_archive_command_status_seconds_since_last_fail":
+				durations[m.MetricName] = m.ValueType
+			}
+		}
+	}
+	assert.DeepEqual(t, durations, map[string]string{
+		"ccp_archive_command_status_seconds_since_last_archive": "double",
+		"ccp_archive_command_status_seconds_since_last_fail":    "double",
+	})
+}
+
 func TestRemoveMetricsFromQueries(t *testing.T) {
 	// Convert json to map
 	var fiveMinuteMetricsArr []queryMetrics
